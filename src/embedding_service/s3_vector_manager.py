@@ -273,6 +273,52 @@ class S3VectorManager:
         )
         return response.get("vectors", [])
 
+    def get_ingested_documents(self) -> dict[str, dict[str, int]]:
+        """
+        Scans the S3 Vector Index and returns a mapping of:
+            document_name -> {"ingested_pages": int, "total_pages": int}
+        Returns an empty dict if the vector bucket or index does not exist yet.
+        """
+        docs: dict[str, dict[str, int]] = {}
+        next_token = None
+
+        try:
+            while True:
+                kwargs = {
+                    "vectorBucketName": self.vector_bucket_name,
+                    "indexName": self.index_name,
+                    "maxResults": 500,
+                    "returnMetadata": True,
+                    "returnData": False,
+                }
+                if next_token:
+                    kwargs["nextToken"] = next_token
+
+                resp = self.client.list_vectors(**kwargs)
+                for vec in resp.get("vectors", []):
+                    meta = vec.get("metadata", {})
+                    if not isinstance(meta, dict):
+                        continue
+                    doc_name = meta.get("document_name")
+                    if not doc_name:
+                        continue
+                    entry = docs.setdefault(doc_name, {"ingested_pages": 0, "total_pages": 0})
+                    entry["ingested_pages"] += 1
+                    total_pages = int(meta.get("total_pages", 0) or 0)
+                    if total_pages > entry["total_pages"]:
+                        entry["total_pages"] = total_pages
+
+                next_token = resp.get("nextToken")
+                if not next_token:
+                    break
+        except ClientError as e:
+            error_code = e.response.get("Error", {}).get("Code", "")
+            if error_code in ["NotFoundException", "ResourceNotFoundException", "404"]:
+                return {}
+            raise e
+
+        return docs
+
     def delete_vectors(self, keys: list[str]):
         """Deletes vectors by key from the index."""
         if not keys:

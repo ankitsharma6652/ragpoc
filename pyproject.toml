@@ -15,4 +15,6 @@ dependencies = [
     "uvicorn",
     "python-dotenv",
     "langchain-aws>=1.7.8",
+    "langgraph-checkpoint-sqlite>=3.2.0",
+    "python-multipart>=0.0.34",
 ]

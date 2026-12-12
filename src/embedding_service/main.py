@@ -32,7 +32,7 @@ def ingest_local_documents(
     embedder: GeminiEmbedder,
     batch_size: int = 5,
     target_file: str | None = None,
-    skip_existing: bool = False,
+    skip_existing: bool = True,
 ):
     """
     Scans the data directory for PDFs, extracts pages, computes Gemini embedding 2 vectors,
@@ -72,15 +72,38 @@ def ingest_local_documents(
     for pf in pdf_files:
         print(f"  - {os.path.basename(pf)} ({os.path.getsize(pf) / 1024:.1f} KB)")
 
+    s3_ingested_docs: dict[str, dict[str, int]] | None = None
+
     for pdf_path in pdf_files:
         filename = os.path.basename(pdf_path)
         file_size = os.path.getsize(pdf_path)
         mtime = os.path.getmtime(pdf_path)
 
-        if skip_existing and filename in processed_cache:
-            prev = processed_cache[filename]
-            if prev.get("size") == file_size:
+        if skip_existing:
+            if filename in processed_cache and processed_cache[filename].get("size") == file_size:
                 print(f"⏭️ Skipping '{filename}' (already ingested according to .processed_files.json).")
+                continue
+
+            if s3_ingested_docs is None:
+                s3_ingested_docs = vector_manager.get_ingested_documents()
+
+            s3_info = s3_ingested_docs.get(filename)
+            if s3_info and s3_info["total_pages"] > 0 and s3_info["ingested_pages"] >= s3_info["total_pages"]:
+                print(
+                    f"⏭️ Skipping '{filename}' (already ingested in S3 Vectors: "
+                    f"{s3_info['ingested_pages']}/{s3_info['total_pages']} pages)."
+                )
+                processed_cache[filename] = {
+                    "mtime": mtime,
+                    "size": file_size,
+                    "pages": s3_info["ingested_pages"],
+                    "processed_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
+                }
+                try:
+                    with open(processed_cache_path, "w") as f:
+                        json.dump(processed_cache, f, indent=4)
+                except Exception:
+                    pass
                 continue
 
         print(f"\n" + "=" * 60)
@@ -240,7 +263,8 @@ def main():
     parser = argparse.ArgumentParser(description="Amazon S3 Vectors Embedding & Ingestion Pipeline")
     parser.add_argument("--file", type=str, default=None, help="Process only a specific PDF file (name or path)")
     parser.add_argument("--batch-size", type=int, default=5, help="Batch size for vector upserts (default: 5)")
-    parser.add_argument("--skip-existing", action="store_true", help="Skip files that have already been ingested")
+    parser.add_argument("--skip-existing", action="store_true", default=True, help="Skip files that have already been ingested (default: enabled)")
+    parser.add_argument("--force", action="store_true", help="Force re-embedding even if files have already been ingested")
     parser.add_argument("--no-interactive", action="store_true", help="Do not start interactive QA prompt after ingestion")
     parser.add_argument("--query-only", action="store_true", help="Skip ingestion and start interactive QA immediately")
     args = parser.parse_args()
@@ -263,7 +287,7 @@ def main():
             embedder=embedder,
             batch_size=args.batch_size,
             target_file=args.file,
-            skip_existing=args.skip_existing,
+            skip_existing=not args.force,
         )
 
     # Interactive QA loop (unless --no-interactive was passed)
