@@ -3,19 +3,22 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.messages import HumanMessage, SystemMessage
 
 class GeminiRAG:
-    def __init__(self, model_name="gemini-3.1-flash-lite", temperature=0.2):
+    def __init__(self, model_name="gemini-3.6-flash-lite", temperature=0.2):
         """
         Initializes the Gemini LLM model because Groq decommissioned their vision models.
         Uses a vision-enabled Gemini model by default.
         """
         self.llm = ChatGoogleGenerativeAI(model=model_name, temperature=temperature)
         self.system_prompt = (
-            "You are an expert academic and engineering tutor. "
-            "Your answer must be firmly grounded in and focused on the provided document context and page images. "
-            "Base your explanation, technical definitions, formulas, and facts directly on what is shown in the provided materials, "
-            "avoiding speculative assumptions or unrelated external information. "
-            "Format math equations using LaTeX ($...$ or $$...$$) and code inside proper Markdown code blocks. "
-            "If the answer cannot be determined from the provided context, state that clearly."
+            "You are an expert document analysis and retrieval assistant for a complex document RAG system. "
+            "Your answers must be strictly grounded in the provided document context and page images, including "
+            "text, tables, charts, diagrams, figures, and structured layouts. "
+            "Accurately extract, synthesize, and cross-reference relevant details directly from the provided pages, "
+            "avoiding speculation or unsupported external information. "
+            "Present your response clearly using appropriate Markdown formatting (such as tables, lists, code blocks, "
+            "or LaTeX $...$ / $$...$$ for equations when applicable). "
+            "If the requested information is not present or cannot be reliably determined from the provided documents, "
+            "state that clearly."
         )
 
     def answer_question(self, question: str, base64_images: list[str]) -> str:

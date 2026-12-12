@@ -19,15 +19,12 @@ class S3VectorManager:
         self.vector_bucket_name = (
             vector_bucket_name
             or os.getenv("S3_VECTOR_BUCKET_NAME")
-            or os.getenv("VECTOR_BUCKET_NAME")
-            or "financial-rag-vectors"
+            or "myragbucket"
         )
         self.index_name = (
             index_name
             or os.getenv("S3_VECTOR_INDEX_NAME")
-            or os.getenv("INDEX_NAME")
-            or os.getenv("COLLECTION_NAME")
-            or "financial-index"
+            or "my-rag-index"
         )
         
         # Initialize boto3 S3 Vectors client
@@ -67,7 +64,7 @@ class S3VectorManager:
 
     def ensure_index(
         self,
-        dimension: int = 1024,
+        dimension: int = 2048,
         distance_metric: str = "cosine",
         non_filterable_metadata_keys: list[str] | None = None,
     ):
