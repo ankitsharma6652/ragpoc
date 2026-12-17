@@ -61,22 +61,134 @@ This repository implements an end-to-end Multimodal Retrieval-Augmented Generati
 Create a `.env` file in the root directory:
 
 ```env
-# AWS Credentials and Region
-AWS_REGION=eu-north-1
-AWS_ACCESS_KEY_ID=your_aws_access_key
-AWS_SECRET_ACCESS_KEY=your_aws_secret_key
+# AWS region used by S3, S3 Vectors, and SQS
+AWS_REGION=ap-southeast-2
 
 # Amazon S3 Vectors Configuration
-S3_VECTOR_BUCKET_NAME=financial-rag-vectors
-S3_VECTOR_INDEX_NAME=financial-index
+S3_VECTOR_BUCKET_NAME=your-vector-bucket
+S3_VECTOR_INDEX_NAME=your-vector-index
 
 # S3 Document Storage & SQS Ingestion (for Worker)
-S3_BUCKET_NAME=financial-rag-documents-001
-SQS_QUEUE_URL=https://sqs.eu-north-1.amazonaws.com/123456789012/financial-ingestion-queue
+S3_BUCKET_NAME=your-document-bucket
+SQS_QUEUE_NAME=ragpoc-queue
+# Optional if the queue already exists; otherwise setup creates SQS_QUEUE_NAME.
+SQS_QUEUE_URL=
 
 # Google Gemini API Key
 GEMINI_API_KEY=your_gemini_api_key
+
+# IAM user or role used by boto3 in this project (never use the root ARN)
+RAGPOC_IAM_PRINCIPAL_ARN=arn:aws:iam::123456789012:user/your-iam-user
 ```
+
+## 🧰 Manage AWS RAG Resources
+
+The root-level `manage_aws_rag.py` script automates the AWS resources and permissions used by the S3 ingestion flow. It reads the settings above from the project-root `.env` file. AWS credentials are taken from the normal boto3 credential chain (for example, an AWS CLI profile or environment credentials); do not put root-user access keys in the project.
+
+Set `RAGPOC_IAM_PRINCIPAL_ARN` to the IAM user or role ARN matching the identity used by boto3. The script attaches a scoped inline runtime policy to that principal and configures the SQS queue policy and S3 notification. The identity running setup must already be authorized to create these resources and to call `iam:PutUserPolicy` or `iam:PutRolePolicy`; the script cannot grant itself that initial administrative permission. Root-user credentials are rejected. The IAM ARN identifies the principal; the region still comes from `AWS_REGION`.
+
+### Create/configure resources
+
+```bash
+.venv/bin/python manage_aws_rag.py setup
+```
+
+Setup creates any missing document S3 bucket, S3 Vectors bucket/index, and SQS queue; attaches the scoped IAM runtime policy; adds the S3-to-SQS queue permission; and configures an `s3:ObjectCreated:*` notification. It is idempotent and preserves unrelated S3 notifications and SQS policy statements. If the vector index does not exist, setup makes one small Gemini embedding request to determine the correct index dimension.
+
+After setup:
+
+1. Start the ingestion worker in a separate terminal and leave it running:
+   ```bash
+   .venv/bin/python src/embedding_service/s3_worker.py
+   ```
+2. Upload a document to the configured document bucket using the RAGPoC UI or AWS console.
+3. Check the worker output for the received SQS event, page/slide embedding, and vector upsert completion. Then query the document using the RAGPoC UI.
+
+Uploads made before the S3 event notification is configured do not generate a new event retroactively; upload the document again after setup.
+
+## 🧠 Generate and Store Embeddings
+
+The project creates embeddings during **document ingestion**. The ingestion pipelines use Gemini Embedding 2 to create one vector per rendered PDF page or Word/PPT page/slide, then write those vectors to the configured S3 Vectors index. Extracted text snippets and document/page details are stored as metadata for retrieval and citations. You do not need to create embeddings manually in the AWS console.
+
+### Prerequisites
+
+- Run the AWS resource setup above, or otherwise ensure the document bucket, vector bucket/index, SQS queue, queue policy, and S3 `ObjectCreated` event notification exist and match the values in `.env`.
+- Configure AWS CLI credentials for the IAM user or role set in `RAGPOC_IAM_PRINCIPAL_ARN`. Verify the active identity and region before ingesting:
+  ```bash
+  aws sts get-caller-identity
+  ```
+- Set `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) in the project-root `.env`. The key is used by Gemini Embedding 2; it is separate from AWS credentials.
+- Activate the project environment, or use `.venv/bin/python` in the commands below. For PDF rendering, install Poppler if required by your platform (macOS: `brew install poppler`).
+- Place documents in the local `data/` folder for local ingestion. The cloud worker accepts PDF, DOC/DOCX, and PPT/PPTX.
+
+### Option A: Ingest local PDFs from `data/`
+
+From the repository root:
+
+```bash
+.venv/bin/python src/embedding_service/main.py --no-interactive
+```
+
+This scans `data/*.pdf`, renders pages, extracts page text, calls Gemini Embedding 2 for each page image, and batches vector upserts into S3 Vectors. A successful run prints page embedding progress, `Upserted ... vectors to S3 Vectors`, and a completion message for each document. The interactive CLI is omitted by `--no-interactive`.
+
+The local ingestion command skips files already recorded in `data/.processed_files.json` when the filename and file size match. To re-embed one changed or previously skipped file:
+
+```bash
+.venv/bin/python src/embedding_service/main.py \
+  --file "your-file.pdf" --force --no-interactive
+```
+
+To force a complete re-embedding of every local PDF:
+
+```bash
+.venv/bin/python src/embedding_service/main.py --force --no-interactive
+```
+
+`--force` causes new embedding API calls and vector writes. Keep the same bucket, index, AWS region, and embedding model/dimension as the query service.
+
+### Option B: Ingest documents uploaded to S3
+
+Use this path when uploading from the web UI or directly to the configured document bucket:
+
+1. In terminal 1, start the worker and keep it open:
+   ```bash
+   .venv/bin/python src/embedding_service/s3_worker.py
+   ```
+   It should print the AWS region, queue, vector bucket, and index, followed by `Waiting for S3 upload events`.
+2. In terminal 2, start the API and UI if they are not already running:
+   ```bash
+   .venv/bin/uvicorn src.generation_service.app:app --host 127.0.0.1 --port 8080 --reload
+   ```
+   Open `http://localhost:8080` and upload the document. Alternatively, upload it to `S3_BUCKET_NAME` in the AWS Console.
+3. Check the worker terminal for `Received message from SQS`, the document being processed page by page/slide by slide, and `Upserted ... to S3 Vectors`.
+4. After the worker reports successful completion, ask a question about the document in the UI.
+
+The S3 event notification only fires for uploads made after it is configured. Upload the document again if it was uploaded before setup. If the worker receives no event, verify `SQS_QUEUE_URL`, the bucket's event notification, queue policy, and that both resources are in `AWS_REGION`. If it receives a message but ingestion fails, check that the worker's AWS identity can read the S3 object and write to the configured vector index, and that the Gemini API key is valid.
+
+### What to expect and how to troubleshoot
+
+- Each page/slide is embedded separately; large documents can take time and make many Gemini API requests. The S3 worker pauses briefly between pages to reduce embedding rate-limit errors.
+- Embedding vectors are stored in the S3 Vectors bucket/index; original uploaded files remain in the regular S3 document bucket.
+- If setup/query reports `index not found`, confirm `S3_VECTOR_BUCKET_NAME`, `S3_VECTOR_INDEX_NAME`, `AWS_REGION`, and AWS account all match the ingestion output.
+- If local ingestion reports that files were skipped, use `--force` only when you intend to recompute their embeddings.
+- If ingestion reports a Gemini authentication, quota, or rate-limit error, check the API key/quota and worker output. Rate limits may require waiting before retrying.
+- If the queue is empty, the worker will continue long-polling; this is normal while waiting for an upload event.
+
+### Destroy resources and data
+
+Stop the ingestion worker with `Ctrl+C`, then run:
+
+```bash
+.venv/bin/python manage_aws_rag.py destroy
+```
+
+The script prints the exact targets and requires typing a confirmation in this form:
+
+```text
+DELETE <document-bucket-name> <vector-bucket-name> <sqs-queue-name>
+```
+
+Destroy removes the managed S3 event notification, the script-managed SQS permission and IAM inline policy, every vector index/vector in the configured vector bucket, every object and version in the configured document bucket, and the SQS queue and its messages. **This is irreversible.** Setup can use buckets and indexes that already exist, so destroy can remove pre-existing content too. Review the printed targets and back up anything you need before confirming. It does not delete the IAM user/role itself or unrelated policies/resources.
 
 ---
 
