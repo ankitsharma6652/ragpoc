@@ -3,6 +3,61 @@
 This repository implements an end-to-end Multimodal Retrieval-Augmented Generation (RAG) system for financial reports and PDFs, utilizing **Amazon S3 Vectors** as the vector database, **Google Gemini Embedding 2** (`gemini-embedding-2`) for multimodal embeddings, and **Gemini Pro** for multimodal vision-based generation.
 
 ---
+                    ┌──────────────┐
+                    │ User question│
+                    └──────┬───────┘
+                           ↓
+                    ┌──────────────┐
+                    │ POST /query  │
+                    │ query_rag()  │
+                    └──────┬───────┘
+                           ↓
+               ┌────────────────────────┐
+               │ agent.run()            │
+               │ Select Nova or Gemini  │
+               └────────────┬───────────┘
+                            ↓
+                ┌───────────────────────┐
+                │ Language-model agent  │
+                │ decides next action   │
+                └───────┬─────────┬─────┘
+                        │         │
+        Greeting/casual  │         │ Academic question
+                        ↓         ↓
+                 ┌──────────┐  ┌─────────────────────┐
+                 │ Respond  │  │ Search tool called  │
+                 │ directly │  └──────────┬──────────┘
+                 └────┬─────┘             ↓
+                      │          ┌────────────────────┐
+                      │          │ Embed question     │
+                      │          │ (or question+image)│
+                      │          └─────────┬──────────┘
+                      │                    ↓
+                      │          ┌────────────────────┐
+                      │          │ Search S3 Vectors  │
+                      │          └─────────┬──────────┘
+                      │                    ↓
+                      │            ┌───────────────┐
+                      │            │ Matches found?│
+                      │            └──────┬───┬────┘
+                      │                 Yes   No
+                      │                  ↓    ↓
+                      │       ┌──────────────┐ ┌────────────────┐
+                      │       │ Give matches │ │ Answer from the│
+                      │       │ to the model │ │ model's general│
+                      │       └──────┬───────┘ │ knowledge      │
+                      │              │         └───────┬────────┘
+                      │              ↓                 │
+                      │       ┌──────────────┐         │
+                      │       │ Generate     │         │
+                      │       │ answer       │         │
+                      │       └──────┬───────┘         │
+                      └──────────────┴─────────────────┘
+                                     ↓
+                            ┌─────────────────┐
+                            │ Return answer,  │
+                            │ sources, images │
+                            └─────────────────┘
 
 ## 🏗️ Architecture
 
