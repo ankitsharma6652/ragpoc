@@ -1,6 +1,6 @@
-# Financial Multimodal RAG with Amazon S3 Vectors & Gemini
+# Academic & Engineering Multimodal RAG with Amazon S3 Vectors & Gemini
 
-This repository implements an end-to-end Multimodal Retrieval-Augmented Generation (RAG) system for financial reports and PDFs, utilizing **Amazon S3 Vectors** as the vector database, **Google Gemini Embedding 2** (`gemini-embedding-2`) for multimodal embeddings, and **Gemini Pro** for multimodal vision-based generation.
+This repository implements an end-to-end multimodal Retrieval-Augmented Generation (RAG) system for academic and engineering documents. It uses **Amazon S3 Vectors** for vector storage, **Google Gemini Embedding 2** (`gemini-embedding-2`) to create multimodal embeddings, and language models to generate answers grounded in retrieved document pages.
 
 ---
                     ┌──────────────┐
@@ -62,7 +62,7 @@ This repository implements an end-to-end Multimodal Retrieval-Augmented Generati
 ## 🏗️ Architecture
 
 ```
-[Financial PDFs (local / S3)]
+[Academic & engineering documents (local / S3)]
             │
             ▼
  [Document Processor] ── Page images + Text snippets + Metadata
@@ -92,14 +92,14 @@ This repository implements an end-to-end Multimodal Retrieval-Augmented Generati
 2. **Native Metadata Filtering**:
    - Vector similarity search and metadata filter evaluation execute **in tandem** (pre-filtering), ensuring top-\(K\) results strictly satisfy filter conditions.
    - All metadata fields are **filterable by default**:
-     - `document_name`: Filter by filename (e.g. `EY_Financial_report_2025.pdf`).
+     - `document_name`: Filter by document filename.
      - `page_number`: Filter by exact page number or page ranges.
      - `total_pages`: Filter by total pages.
      - `source_uri`, `source_bucket`, `source_key`: Document lineage and provenance.
      - `file_size`, `ingested_at`, `text_snippet`: Document details and extracted text.
 
 3. **Gemini Embedding 2**:
-   - High-dimensional multimodal embeddings (`gemini-embedding-2`) capturing layout, text, tables, and financial charts.
+   - High-dimensional multimodal embeddings (`gemini-embedding-2`) capturing page layout, text, tables, diagrams, and other visual information.
 
 4. **Dual Ingestion Pipelines**:
    - **Local Ingestion (`src/embedding_service/main.py`)**: Directly embeds all PDFs in `data/` and uploads to S3 Vectors.
@@ -262,7 +262,7 @@ pip install -r src/embedding_service/requirements.txt
 python3 src/embedding_service/main.py
 ```
 This will:
-1. Scan all PDFs in the `data/` folder (`EY_Financial_report_2025.pdf`, `JPM_Annual_2023.pdf`, etc.).
+1. Scan supported academic and engineering documents in the `data/` folder.
 2. Generate Gemini Embedding 2 vectors.
 3. Attach rich filterable metadata and upload to Amazon S3 Vectors.
 4. Open an interactive question-answering CLI.
@@ -288,8 +288,8 @@ Once started:
 curl -X POST http://localhost:8080/query \
   -H "Content-Type: application/json" \
   -d '{
-    "question": "What is the net revenue for 2023?",
-    "document_name": "JPM_Annual_2023.pdf",
+    "question": "What does this document say about diode forward voltage?",
+    "document_name": "electronics_reference.pdf",
     "limit": 3
   }'
 
@@ -297,8 +297,8 @@ curl -X POST http://localhost:8080/query \
 curl -X POST http://localhost:8080/query \
   -H "Content-Type: application/json" \
   -d '{
-    "question": "Summarize the balance sheet",
-    "filter": {"document_name": "EY_Financial_report_2025.pdf"},
+    "question": "Summarize the key concepts on this page",
+    "filter": {"document_name": "electronics_reference.pdf"},
     "limit": 2
   }'
 ```
@@ -306,13 +306,13 @@ curl -X POST http://localhost:8080/query \
 ### 3. Query via Command Line
 ```bash
 # General query
-python3 src/generation_service/query.py "What are the key financial highlights?"
+python3 src/generation_service/query.py "Explain the key concept in this document"
 
 # Query filtered by document name
-python3 src/generation_service/query.py "What were the investment banking fees?" --filter-doc "JPM_Annual_2023.pdf"
+python3 src/generation_service/query.py "What is the purpose of a diode?" --filter-doc "electronics_reference.pdf"
 
 # Query filtered by specific page
-python3 src/generation_service/query.py "Explain the cash flows table" --filter-doc "EY_Financial_report_2025.pdf" --filter-page 14
+python3 src/generation_service/query.py "Explain the circuit diagram" --filter-doc "electronics_reference.pdf" --filter-page 1
 ```
 
 ### 4. Run S3 Event Worker Daemon (Cloud Ingestion)
