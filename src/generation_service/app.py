@@ -451,6 +451,59 @@ def options_delete_vectors():
     return {}
 
 
+@app.get("/vectors", status_code=status.HTTP_200_OK)
+def list_vector_records(limit: int = 20):
+    """Returns a bounded preview of stored vectors and their source metadata."""
+    if limit < 1 or limit > 100:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The 'limit' must be between 1 and 100.",
+        )
+    try:
+        vm = get_vector_manager()
+        records = vm.list_vectors(
+            max_results=limit,
+            return_metadata=True,
+            return_data=True,
+        )
+        vectors = []
+        for record in records:
+            vector_data = record.get("data", {}).get("float32", [])
+            metadata = record.get("metadata", {})
+            vectors.append(
+                {
+                    "key": record.get("key"),
+                    "dimension": len(vector_data),
+                    "preview": [round(float(value), 6) for value in vector_data[:8]],
+                    "metadata": {
+                        key: metadata[key]
+                        for key in (
+                            "document_name",
+                            "page_number",
+                            "total_pages",
+                            "source_uri",
+                            "source_type",
+                            "ingested_at",
+                        )
+                        if key in metadata
+                    },
+                }
+            )
+        return {
+            "vector_bucket": vm.vector_bucket_name,
+            "index_name": vm.index_name,
+            "returned": len(vectors),
+            "limit": limit,
+            "vectors": vectors,
+        }
+    except Exception as e:
+        print(f"Error listing vector records: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to list vector records: {e}",
+        )
+
+
 @app.delete("/vectors", response_model=DeleteVectorsResponse, status_code=status.HTTP_200_OK)
 def delete_vectors(request: DeleteVectorsRequest):
     """

@@ -142,7 +142,7 @@ body {
 }
 
 .tab-btn {
-  flex: 1;
+  flex: 1 1 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -178,6 +178,62 @@ body {
 .tab-pane.active {
   display: block;
   animation: fadeIn 0.25s ease-in-out;
+}
+
+.vector-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 1rem 0;
+  color: var(--text-secondary);
+}
+
+.vector-index-summary {
+  margin-left: auto;
+  font-size: 0.88rem;
+}
+
+.table-responsive {
+  overflow-x: auto;
+}
+
+.vector-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.vector-table th,
+.vector-table td {
+  border-bottom: 1px solid var(--border-color);
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.vector-table th {
+  color: var(--text-secondary);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.vector-table td code {
+  overflow-wrap: anywhere;
+}
+
+.vector-preview {
+  min-width: 250px;
+  color: var(--accent-cyan);
+  font-family: var(--font-mono, monospace);
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
+.vector-empty {
+  color: var(--text-secondary);
+  padding: 18px 12px !important;
+  text-align: center !important;
 }
 
 @keyframes fadeIn {
@@ -1423,4 +1479,3 @@ body {
   padding: 2px 6px;
   border-radius: 4px;
 }
-

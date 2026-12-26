@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Academic & Engineering RAG Agent • Amazon S3 Vectors</title>
-  <link rel="stylesheet" href="style.css?v=3.2.0">
+  <link rel="stylesheet" href="style.css?v=3.2.1">
   
   <!-- Highlight.js for Code Syntax Highlighting (Cloudflare CDNJS) -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
@@ -71,6 +71,15 @@
           <line x1="12" y1="3" x2="12" y2="15"></line>
         </svg>
         Upload Documents (Bulk)
+      </button>
+      <button class="tab-btn" data-tab="vectors-tab" id="tabVectorsBtn">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="5" cy="6" r="2"></circle>
+          <circle cx="19" cy="6" r="2"></circle>
+          <circle cx="12" cy="18" r="2"></circle>
+          <path d="M7 7.5 10.8 16M17 7.5 13.2 16M7 6h10"></path>
+        </svg>
+        Vector Index
       </button>
     </nav>
 
@@ -290,6 +299,49 @@
           <div id="uploadStatusBox" class="alert-box hidden"></div>
         </div>
       </section>
+
+      <!-- TAB 3: STORED VECTOR PREVIEW -->
+      <section id="vectors-tab" class="tab-pane">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">
+              <span>Stored Embedding Vectors</span>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="refreshVectorsBtn">
+              Refresh
+            </button>
+          </div>
+          <p class="section-desc">
+            Inspect vectors persisted in Amazon S3 Vectors. Each record shows its full dimension,
+            a short numeric preview, and source-page metadata; the complete vector is not expanded here.
+          </p>
+          <div class="vector-toolbar">
+            <label for="vectorLimitSelect">Records to load</label>
+            <select id="vectorLimitSelect" class="select-sm">
+              <option value="10">10</option>
+              <option value="20" selected>20</option>
+              <option value="50">50</option>
+            </select>
+            <span id="vectorIndexSummary" class="vector-index-summary">Select Refresh to inspect the index.</span>
+          </div>
+          <div class="table-responsive">
+            <table class="vector-table">
+              <thead>
+                <tr>
+                  <th>Vector key</th>
+                  <th>Dimensions</th>
+                  <th>First 8 values</th>
+                  <th>Source page</th>
+                  <th>Source URI</th>
+                </tr>
+              </thead>
+              <tbody id="vectorRows">
+                <tr><td colspan="5" class="vector-empty">Select Refresh to load vector records.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
     </main>
 
     <!-- Lightbox Modal for PDF Page Views -->
@@ -312,6 +364,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=3.2.0"></script>
+  <script src="app.js?v=3.2.1"></script>
 </body>
 </html>

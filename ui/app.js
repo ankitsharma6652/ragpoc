@@ -46,6 +46,10 @@ const stagedFilesList = document.getElementById("stagedFilesList");
 const clearAllFilesBtn = document.getElementById("clearAllFilesBtn");
 const uploadSubmitBtn = document.getElementById("uploadSubmitBtn");
 const uploadStatusBox = document.getElementById("uploadStatusBox");
+const refreshVectorsBtn = document.getElementById("refreshVectorsBtn");
+const vectorLimitSelect = document.getElementById("vectorLimitSelect");
+const vectorIndexSummary = document.getElementById("vectorIndexSummary");
+const vectorRows = document.getElementById("vectorRows");
 
 // Modal Elements
 const imageModal = document.getElementById("imageModal");
@@ -195,6 +199,9 @@ tabBtns.forEach(btn => {
     btn.classList.add("active");
     const targetTab = btn.getAttribute("data-tab");
     document.getElementById(targetTab).classList.add("active");
+    if (targetTab === "vectors-tab") {
+      loadVectors();
+    }
   });
 });
 
@@ -239,6 +246,51 @@ async function loadDocumentsList() {
     console.warn("Could not load /documents:", err);
   }
 }
+
+async function loadVectors() {
+  if (!vectorRows || !vectorIndexSummary) return;
+  vectorRows.innerHTML = '<tr><td colspan="5" class="vector-empty">Loading vector records...</td></tr>';
+  vectorIndexSummary.textContent = "Connecting to S3 Vectors...";
+  try {
+    const limit = Number(vectorLimitSelect?.value || 20);
+    const res = await fetch(`${API_BASE}/vectors?limit=${limit}`);
+    if (!res.ok) {
+      const error = await res.json().catch(() => ({}));
+      throw new Error(error.detail || `HTTP ${res.status}`);
+    }
+
+    const data = await res.json();
+    vectorIndexSummary.textContent =
+      `${data.returned} record(s) returned · ${data.vector_bucket}/${data.index_name}`;
+    if (!data.vectors?.length) {
+      vectorRows.innerHTML = '<tr><td colspan="5" class="vector-empty">No vectors are indexed yet.</td></tr>';
+      return;
+    }
+
+    vectorRows.innerHTML = data.vectors.map(vector => {
+      const metadata = vector.metadata || {};
+      const sourcePage = metadata.document_name
+        ? `${metadata.document_name}${metadata.page_number ? ` · page ${metadata.page_number}` : ""}`
+        : "Source metadata unavailable";
+      const preview = (vector.preview || []).map(value => Number(value).toFixed(6)).join(", ");
+      return `
+        <tr>
+          <td><code>${escapeHtml(vector.key || "—")}</code></td>
+          <td>${escapeHtml(String(vector.dimension ?? 0))}</td>
+          <td class="vector-preview">[${escapeHtml(preview)}${vector.dimension > 8 ? ", …" : ""}]</td>
+          <td>${escapeHtml(sourcePage)}</td>
+          <td>${escapeHtml(metadata.source_uri || "—")}</td>
+        </tr>
+      `;
+    }).join("");
+  } catch (err) {
+    vectorIndexSummary.textContent = "Could not load vector records.";
+    vectorRows.innerHTML = `<tr><td colspan="5" class="vector-empty">${escapeHtml(err.message)}</td></tr>`;
+  }
+}
+
+refreshVectorsBtn?.addEventListener("click", loadVectors);
+vectorLimitSelect?.addEventListener("change", loadVectors);
 
 async function loadThreadsList() {
   try {
@@ -1145,4 +1197,3 @@ window.addEventListener("DOMContentLoaded", () => {
     });
   }
 });
-
